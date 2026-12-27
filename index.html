@@ -37,6 +37,11 @@ const protocols = [
 const $=id=>document.getElementById(id);
 const ids=['sinais-alerta','sepse','cetoacidose'];
 const builtin=modules.map((m,i)=>({...m,id:ids[i],art:art[i],protocol:protocols[i]})).filter(c=>c.id!=='sinais-alerta');
+builtin.push({id:'desospitalizacao',name:'Desospitalização: DD, DHD e PGC',lead:'Fluxo institucional',points:['Do prontuário ao termo validado: acompanhe cada etapa, da solicitação até a liberação da alta.'],noQuiz:true,protocol:`<div class="protocol"><div class="box"><h3>1. Abra a solicitação</h3><p>No prontuário do paciente, no <strong>SAMWEB / SIGA Emergência</strong>, selecione <strong>Desospitalização</strong>. Na aba de status, o sistema cria um rascunho que pode ser retomado. Clique em <strong>Solicitação</strong> para abrir o formulário.</p></div>
+<div class="box"><h3>2. Confirme os dados e o plano</h3><p>Confira o cabeçalho já preenchido e a situação do plano. Verifique carência, cancelamento ou outras pendências. Preencha endereço e telefone, confirme ambos com o paciente e marque a confirmação. Informe o diagnóstico principal e o motivo da solicitação.</p></div>
+<div class="box"><h3>3. Selecione DD, DHD ou PGC e detalhe os recursos</h3><p>Escolha a modalidade indicada no plano terapêutico. Em PGC, preencha a aba ABEMID. Informe os serviços necessários, acrescentando cada item separadamente. Para DD/DHD, solicite as medicações necessárias em “Adicionar fármaco”; no PGC, preencha os campos de medicação quando aplicáveis. Informe equipamentos de suporte e, quando liberados pelo programa, materiais e quantidades para os dias do plano.</p></div>
+<div class="box"><h3>4. Acompanhe a análise</h3><p>A unidade hospitalar envia a solicitação. Conforme a modalidade, acompanhe a análise do médico PGC, a avaliação da fisioterapia para PGC com equipamento, a captação de prestador e a aprovação da auditoria com liberação de senha. Se a solicitação voltar para correção, ajuste os campos indicados e reenvie.</p></div>
+<div class="box warning"><h3>5. Termo e liberação da alta</h3><p>Após aprovação da auditoria, imprima o termo, recolha a assinatura e anexe o termo assinado ao sistema. Acompanhe a validação do termo e a liberação da alta no fluxo institucional. Rascunho ou solicitação em análise não equivalem a autorização.</p></div></div>`});
 let courses=[...builtin],active=null,participant=null;
 const solved=new Map(),saved=new Map();
 const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -56,17 +61,17 @@ function back(){
 }
 function show(m){
  active=m;$('catalog').hidden=true;$('training').hidden=false;$('attest').checked=false;
- $('lesson').innerHTML='<div class="intro"><div><p class="eyebrow tag">'+escHtml(m.lead)+'</p><h2>'+escHtml(m.name)+'</h2></div><svg aria-hidden="true" viewBox="0 0 200 135"><rect width="200" height="135" rx="20" fill="#edf3ff"/>'+(m.art||art[0])+'</svg></div><ul>'+m.points.map(p=>'<li style="white-space:pre-line">'+escHtml(p)+'</li>').join('')+'</ul>'+(m.protocol||'')+'<div class="case"><h3>Caso prático</h3><p>'+escHtml(m.case)+'</p><div class="opts">'+m.options.map((v,i)=>'<button type="button" data-i="'+i+'">'+escHtml(v)+'</button>').join('')+'</div><p class="feedback" role="status"></p></div>'+(m.ref?'<p class="muted">Referência: <a target="_blank" rel="noopener" href="'+m.ref[1]+'">'+escHtml(m.ref[0])+'</a></p>':'');
+ $('lesson').innerHTML='<div class="intro"><div><p class="eyebrow tag">'+escHtml(m.lead)+'</p><h2>'+escHtml(m.name)+'</h2></div><svg aria-hidden="true" viewBox="0 0 200 135"><rect width="200" height="135" rx="20" fill="#edf3ff"/>'+(m.art||art[0])+'</svg></div><ul>'+m.points.map(p=>'<li style="white-space:pre-line">'+escHtml(p)+'</li>').join('')+'</ul>'+(m.protocol||'')+(m.noQuiz?'':'<div class="case"><h3>Caso prático</h3><p>'+escHtml(m.case)+'</p><div class="opts">'+m.options.map((v,i)=>'<button type="button" data-i="'+i+'">'+escHtml(v)+'</button>').join('')+'</div><p class="feedback" role="status"></p></div>')+(m.ref?'<p class="muted">Referência: <a target="_blank" rel="noopener" href="'+m.ref[1]+'">'+escHtml(m.ref[0])+'</a></p>':'');
  const opts=[...$('lesson').querySelectorAll('[data-i]')],feedback=$('lesson').querySelector('.feedback');
  function unlock(){
    opts.forEach((b,i)=>{b.disabled=true;b.className=i===m.correct?'good':''});
-   feedback.textContent='Correto. '+m.feedback; $('receipt').hidden=false;
+   if(feedback)feedback.textContent='Correto. '+m.feedback; $('receipt').hidden=false;
    $('attest').disabled=saved.has(m.id);$('submitCompletion').disabled=saved.has(m.id);
    say('submissionStatus',saved.get(m.id)||'');
  }
  $('receipt').hidden=true;
  opts.forEach((b,i)=>b.onclick=()=>{if(i===m.correct){solved.set(m.id,i);unlock();$('attest').focus();}else{opts.forEach(v=>v.classList.remove('bad')); b.classList.add('bad');feedback.textContent='Ainda não. Revise os pontos acima e tente outra resposta.';}});
- if(solved.has(m.id))unlock();
+ if(m.noQuiz||solved.has(m.id))unlock();
  $('lesson').focus();
 }
 $('backCatalog').onclick=back;
@@ -76,10 +81,10 @@ const name=String(f.get('nome')).trim(), email=String(f.get('email')).trim().toL
 if(name.length<3 || !/^[0-9]{3,15}\/[A-Z]{2}$/.test(crm) || !/^[0-9]{10,13}$/.test(phone) || unit.length<2 || unit==='Outra'){say('entryError','Confira nome, CRM no formato 123456/SP, telefone com DDD e unidade.');return;}
 participant=Object.freeze({name,email,crm,phone,unit});$('entry').hidden=true;e.currentTarget.reset();back();
 };
-window.trainingState=()=>({participant,course:active?.id,answer:solved.get(active?.id),attested:$('attest').checked});
+window.trainingState=()=>({participant,course:active?.id,answer:active?.noQuiz?-1:solved.get(active?.id),attested:$('attest').checked});
 window.trainingSaved=(id,text)=>{saved.set(id,text);if(active?.id===id){say('submissionStatus',text);$('submitCompletion').disabled=true;$('attest').disabled=true;}};
 window.trainingCatalog=records=>{
- courses=[...builtin,...records.filter(r=>!ids.includes(r.id)).map(x=>({id:x.id,name:x.title,lead:x.lead,points:[x.body],case:x.question,options:x.options,correct:x.correct,feedback:x.feedback}))];
+ courses=[...builtin,...records.filter(r=>!ids.includes(r.id)&&r.id!=='desospitalizacao').map(x=>({id:x.id,name:x.title,lead:x.lead,points:[x.body],case:x.question,options:x.options,correct:x.correct,feedback:x.feedback}))];
  renderCatalog();
 };
-</script><script type="module" src="./register-sem-login-v1.js"></script></html>
+</script><script type="module" src="./register-desospitalizacao-v1.js"></script></html>
